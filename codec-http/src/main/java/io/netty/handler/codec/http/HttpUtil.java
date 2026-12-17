@@ -40,7 +40,6 @@ public final class HttpUtil {
     private static final AsciiString CHARSET_EQUALS = AsciiString.of(HttpHeaderValues.CHARSET + "=");
     private static final AsciiString SEMICOLON = AsciiString.cached(";");
     private static final String COMMA_STRING = String.valueOf(COMMA);
-    private static final long ILLEGAL_REQUEST_LINE_TOKEN_OCTET_MASK = 1L << '\n' | 1L << '\r' | 1L << ' ';
 
     private HttpUtil() { }
 
@@ -104,22 +103,13 @@ public final class HttpUtil {
      * otherwise {@code false}.
      */
     public static boolean isEncodingSafeStartLineToken(CharSequence token) {
-        int i = 0;
         int lenBytes = token.length();
-        int modulo = lenBytes % 4;
-        int lenInts = modulo == 0 ? lenBytes : lenBytes - modulo;
-        for (; i < lenInts; i += 4) {
-            long chars = 1L << token.charAt(i) |
-                    1L << token.charAt(i + 1) |
-                    1L << token.charAt(i + 2) |
-                    1L << token.charAt(i + 3);
-            if ((chars & ILLEGAL_REQUEST_LINE_TOKEN_OCTET_MASK) != 0) {
-                return false;
-            }
-        }
-        for (; i < lenBytes; i++) {
-            long ch = 1L << token.charAt(i);
-            if ((ch & ILLEGAL_REQUEST_LINE_TOKEN_OCTET_MASK) != 0) {
+        for (int i = 0; i < lenBytes; i++) {
+            char ch = token.charAt(i);
+            // Reject all control characters (0x00-0x1F), SP (0x20) and DEL (0x7F).
+            // Lenient parsers may treat any of these (e.g. HTAB, VT, FF, bare CR) as separators in the start line,
+            // and C-string based parsers will truncate at NUL.
+            if (ch <= ' ' || ch == 0x7F) {
                 return false;
             }
         }
